@@ -1,15 +1,63 @@
 #include "sift.h"
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <string>
 #include <vector>
+#define NOMINMAX
+#include <windows.h>
+#include <gdiplus.h>
 
 void* gpu_create(const char* kernel_path, const std::vector<std::string>& defs);
 Result gpu_run(void* handle, const unsigned char* bgr, int w, int h, const Params& p, Timings& t);
 void gpu_destroy(void* h);
+
+static bool has_png_ext(const std::string& path) {
+    if (path.size() < 4) return false;
+    std::string ext = path.substr(path.size() - 4);
+    for (char& c : ext) c = (char)std::tolower((unsigned char)c);
+    return ext == ".png";
+}
+
+static bool load_png_bgr(const std::string& path, std::vector<unsigned char>& buf, int& w, int& h) {
+    int n = MultiByteToWideChar(CP_ACP, 0, path.c_str(), -1, nullptr, 0);
+    if (n <= 0) return false;
+    std::wstring wpath((size_t)n, L'\0');
+    MultiByteToWideChar(CP_ACP, 0, path.c_str(), -1, &wpath[0], n);
+
+    Gdiplus::GdiplusStartupInput input;
+    ULONG_PTR token = 0;
+    if (Gdiplus::GdiplusStartup(&token, &input, nullptr) != Gdiplus::Ok) return false;
+
+    bool ok = false;
+    {
+        Gdiplus::Bitmap bmp(wpath.c_str());
+        if (bmp.GetLastStatus() == Gdiplus::Ok && bmp.GetWidth() > 0 && bmp.GetHeight() > 0) {
+            w = (int)bmp.GetWidth();
+            h = (int)bmp.GetHeight();
+            Gdiplus::Rect rect(0, 0, w, h);
+            Gdiplus::BitmapData bd;
+            if (bmp.LockBits(&rect, Gdiplus::ImageLockModeRead,
+                             PixelFormat24bppRGB, &bd) == Gdiplus::Ok) {
+                if (bd.Scan0 && bd.Stride >= w * 3) {
+                    buf.resize((size_t)w * h * 3);
+                    const unsigned char* base = static_cast<const unsigned char*>(bd.Scan0);
+                    for (int y = 0; y < h; ++y) {
+                        memcpy(&buf[(size_t)y * w * 3], base + (size_t)y * bd.Stride,
+                               (size_t)w * 3);
+                    }
+                    ok = true;
+                }
+                bmp.UnlockBits(&bd);
+            }
+        }
+    }
+    Gdiplus::GdiplusShutdown(token);
+    return ok;
+}
 
 static double median(std::vector<double> v) {
     if (v.empty()) return 0;
@@ -39,7 +87,7 @@ int main(int argc, char** argv) {
         else if (a == "--dump") dump = true;
     }
     if (img.empty()) {
-        printf("usage: --img x.bgr [--mode gpu|cpu|cpu_omp] ...\n");
+        printf("usage: --img x.png|x.bgr [--mode gpu|cpu|cpu_omp] ...\n");
         return 1;
     }
     if (mode != "gpu" && mode != "cpu" && mode != "cpu_omp") {
@@ -49,14 +97,22 @@ int main(int argc, char** argv) {
                 mode.c_str());
         return 2;
     }
-    FILE* f = fopen(img.c_str(), "rb");
-    if (!f) { printf("no such file %s\n", img.c_str()); return 1; }
-    int hdr[2];
-    if (fread(hdr, 4, 2, f) != 2) return 1;
-    w = hdr[0]; h = hdr[1];
-    std::vector<unsigned char> buf((size_t)w * h * 3);
-    if (fread(buf.data(), 1, buf.size(), f) != buf.size()) return 1;
-    fclose(f);
+    std::vector<unsigned char> buf;
+    if (has_png_ext(img)) {
+        if (!load_png_bgr(img, buf, w, h)) {
+            fprintf(stderr, "[ERROR] failed to read PNG %s\n", img.c_str());
+            return 1;
+        }
+    } else {
+        FILE* f = fopen(img.c_str(), "rb");
+        if (!f) { printf("no such file %s\n", img.c_str()); return 1; }
+        int hdr[2];
+        if (fread(hdr, 4, 2, f) != 2) { fclose(f); return 1; }
+        w = hdr[0]; h = hdr[1];
+        buf.resize((size_t)w * h * 3);
+        if (fread(buf.data(), 1, buf.size(), f) != buf.size()) { fclose(f); return 1; }
+        fclose(f);
+    }
 
     std::vector<std::string> defs;
     if (!defs_str.empty()) {

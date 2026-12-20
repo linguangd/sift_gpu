@@ -1,0 +1,12 @@
+# Build outputs
+build/
+*.obj
+*.exe
+
+# Visual Studio user cache
+.vs/
+src/.vs/
+
+# Local test outputs
+*.bin
+figs/

@@ -9,11 +9,14 @@ SIFT（尺度不变特征变换）特征提取算子的 GPGPU 实现：主机侧
 .
 ├─ README.md
 ├─ build.bat               一键编译脚本（按本机环境修改两处路径，见下文）
+├─ test_sift_gpu.py.py     旋转20°匹配测试脚本（直接读取 PNG，导出 .bin 并生成匹配图）
 ├─ data/
-│  └─ scale_640x480.bgr    可选的最小样例图（640×480，921 608 字节）
+│  ├─ scale_640x480.png    最小样例图（640×480）
+│  ├─ q_ref.png            旋转匹配测试参考图
+│  └─ q_rot20.png          旋转20°扰动测试图
 └─ src/
    ├─ sift.h               数据结构与接口声明
-   ├─ main.cpp             命令行入口（读 .bgr、调用 GPU 实现、输出结果）
+   ├─ main.cpp             命令行入口（读 .png/.bgr、调用 GPU 实现、输出结果）
    ├─ sift_gpu.cpp         GPU 主机侧：显存规划、NVRTC 编译与核函数发射
    ├─ sift_kernels.cu      GPU 核函数源码（运行时由 NVRTC 编译，必须随程序保留）
    └─ sift_cpu.cpp         CPU 参考实现及关键点导出函数（main.cpp 链接需要）
@@ -44,7 +47,7 @@ set CUDA=C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v11.4
 cl /nologo /O2 /std:c++17 /EHsc /openmp /MD /DNDEBUG ^
    src\main.cpp src\sift_cpu.cpp src\sift_gpu.cpp ^
    /I"%CUDA%\include" /Fe:build\siftbench.exe /Fo:build\ ^
-   /link /LIBPATH:"%CUDA%\lib\x64" nvrtc.lib cuda.lib
+   /link /LIBPATH:"%CUDA%\lib\x64" nvrtc.lib cuda.lib gdiplus.lib
 ```
 
 **1）修改第 2 行的 `vcvars64.bat` 路径**
@@ -96,12 +99,12 @@ build.bat
 
 ## 运行
 
-程序只接受 `.bgr` 二进制图像：文件头为两个 `int32`（小端，依次是宽 `w`、高 `h`），其后紧跟 `w*h*3` 字节的 BGR24 像素数据（`uint8`）。
+程序支持直接读取 `.png` 图像（由 Windows GDI+ 解码，编译时需链接 `gdiplus.lib`），同时兼容原有的 `.bgr` 二进制图像。
 
 若仓库附带了示例图，直接运行：
 
 ```bat
-build\siftbench.exe --img data\scale_640x480.bgr --mode gpu --iters 20 --warmup 3
+build\siftbench.exe --img data\scale_640x480.png --mode gpu --iters 20 --warmup 3
 ```
 
 输出一行 JSON（示例，具体耗时因机器而异）：
@@ -114,7 +117,7 @@ build\siftbench.exe --img data\scale_640x480.bgr --mode gpu --iters 20 --warmup 
 
 其中 `total` 及各阶段耗时为 `iters` 轮的中位数，单位 ms；`count` 为检测到的关键点数。
 
-**把自己的图片转成 `.bgr`**（Python + OpenCV）：
+**`.bgr` 兼容格式**：文件头为两个 `int32`（小端，依次是宽 `w`、高 `h`），其后紧跟 `w*h*3` 字节的 BGR24 像素数据（`uint8`）。如需把其他图片转换成 `.bgr`（Python + OpenCV）：
 
 ```python
 import cv2, struct
@@ -135,7 +138,7 @@ build\siftbench.exe --img input.bgr --mode gpu --iters 20 --warmup 3 --dump --ou
 
 | 参数 | 说明 |
 |---|---|
-| `--img <path>` | 输入 `.bgr` 文件（必需） |
+| `--img <path>` | 输入 `.png` 或 `.bgr` 图像文件（必需） |
 | `--mode gpu\|cpu\|cpu_omp` | `gpu`（默认）调用 GPU 实现；`cpu`/`cpu_omp` 为 CPU 参考实现（单线程 / OpenMP） |
 | `--iters <N>` | 计时迭代次数，默认 20 |
 | `--warmup <N>` | 预热次数，默认 3（不计入耗时，用于排除 NVRTC 编译、首次显存分配与 GPU 升频） |
@@ -165,8 +168,20 @@ float32 × 128 × n               // 每个关键点的 128 维描述子（按�
 | `无法打开 build\siftbench.exe` 或找不到 `build\` | 先执行 `mkdir build`，或在 `build.bat` 中加入 `if not exist build mkdir build` |
 | `nvrtc: invalid source` / `NVRTC compile failed` | 确认 `src/sift_kernels.cu` 存在且未被修改；在 `sift_gpu` 目录下运行程序，或显式传 `--kernel <绝对路径>`；检查 `src/sift_gpu.cpp` 中的 `compute_75` 是否适合当前显卡 |
 | `[CUDA ERROR] ...` | 检查 NVIDIA 驱动是否正常、显卡是否可用（`nvidia-smi`），以及 CUDA Toolkit 版本与驱动是否匹配 |
-| `no such file ...` / 读到错误尺寸 | 输入的 `.bgr` 不是“`int32 w`、`int32 h` + BGR24”格式，按上文示例转换 |
+| `no such file ...` / `failed to read PNG ...` / 读到错误尺寸 | 检查图片路径是否存在；`.bgr` 必须是“`int32 w`、`int32 h` + BGR24”格式，按上文示例转换；PNG 请确认文件未损坏且可正常解码 |
 | `count` 为 0 | 检查输入图是否正确（尺寸、通道顺序）、图像是否过于平滑，或适当降低 `--contrast`（如 0.02） |
+
+## 旋转20°匹配测试
+
+`test_sift_gpu.py.py` 直接读取 `data\q_ref.png` 与 `data\q_rot20.png`，调用 `build\siftbench.exe --mode gpu` 将关键点与描述子导出到当前目录的 `q_ref.bin`、`q_rot20.bin`，再用 OpenCV 完成 Lowe 比值匹配（默认阈值 0.72）与 RANSAC 单应校验，输出 `figs\match_result.png`。
+
+依赖 Python 3、`numpy` 与 `opencv-python`。在 `sift_gpu` 目录下运行：
+
+```bat
+python test_sift_gpu.py.py
+```
+
+默认测试结果：`q_ref` 关键点 2350 个，`q_rot20` 关键点 2037 个；比值检验匹配 1070 对，RANSAC 内点 1046 对（内点率 97.76%）。
 
 ## 说明与限制
 
