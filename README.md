@@ -42,15 +42,15 @@ Linux 下未提供现成脚本，但源码是标准 C++17 + CUDA Driver API/NVRT
 
 ```bat
 @echo off
+if not exist build mkdir build
 call "C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat" >nul
 set CUDA=C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v11.4
-cl /nologo /O2 /std:c++17 /EHsc /openmp /MD /DNDEBUG ^
-   src\main.cpp src\sift_cpu.cpp src\sift_gpu.cpp ^
-   /I"%CUDA%\include" /Fe:build\siftbench.exe /Fo:build\ ^
-   /link /LIBPATH:"%CUDA%\lib\x64" nvrtc.lib cuda.lib gdiplus.lib
+cl /nologo /O2 /std:c++17 /EHsc /openmp /MD /DNDEBUG src\main.cpp src\sift_cpu.cpp src\sift_gpu.cpp /I"%CUDA%\include" /Fe:build\siftbench.exe /Fo:build\ /link /LIBPATH:"%CUDA%\lib\x64" nvrtc.lib cuda.lib gdiplus.lib
+if errorlevel 1 exit /b 1
+echo BUILD_OK
 ```
 
-**1）修改第 2 行的 `vcvars64.bat` 路径**
+**1）修改第 3 行的 `vcvars64.bat` 路径**
 
 找到你本机 Visual Studio 的 `vcvars64.bat`。常见位置：
 
@@ -63,9 +63,9 @@ cl /nologo /O2 /std:c++17 /EHsc /openmp /MD /DNDEBUG ^
 
 
 
-**2）修改第 3 行的 `CUDA` 路径**
+**2）修改第 4 行的 `CUDA` 路径**
 
-用以下任一方式确认 CUDA Toolkit 安装目录，然后替换第 3 行：
+用以下任一方式确认 CUDA Toolkit 安装目录，然后替换第 4 行：
 
 ```bat
 echo %CUDA_PATH%
@@ -81,13 +81,12 @@ set CUDA=C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.4
 
 注意 `set CUDA=...` **不要加双引号**。确认 `%CUDA%\include\nvrtc.h` 和 `%CUDA%\lib\x64\nvrtc.lib`、`cuda.lib` 存在。
 
-**3）创建输出目录并编译**
+**3）编译**
 
-如果仓库中没有 `build\` 目录，先创建它（或在 `build.bat` 的 `@echo off` 下加一行 `if not exist build mkdir build`）：
+`build.bat` 会自动创建 `build\` 输出目录，无需手动创建。在 `sift_gpu` 目录下执行：
 
 ```bat
 cd sift_gpu
-mkdir build
 build.bat
 ```
 
@@ -165,7 +164,7 @@ float32 × 128 × n               // 每个关键点的 128 维描述子（按�
 |---|---|
 | `'cl' 不是内部或外部命令` | `vcvars64.bat` 路径填错或未安装 C++ 桌面开发组件，按“编译”第 1 步修改第 2 行 |
 | 找不到 `nvrtc.h` / `cuda.lib` / `nvrtc.lib` | `set CUDA=...` 路径不对，或未安装 CUDA Toolkit（仅装驱动不够），按第 2 步修改第 3 行 |
-| `无法打开 build\siftbench.exe` 或找不到 `build\` | 先执行 `mkdir build`，或在 `build.bat` 中加入 `if not exist build mkdir build` |
+| `无法打开 build\siftbench.exe` 或找不到 `build\` | 确认已运行 `build.bat`；脚本会自动创建 `build\` 目录，若仍失败请查看编译错误输出 |
 | `nvrtc: invalid source` / `NVRTC compile failed` | 确认 `src/sift_kernels.cu` 存在且未被修改；在 `sift_gpu` 目录下运行程序，或显式传 `--kernel <绝对路径>`；检查 `src/sift_gpu.cpp` 中的 `compute_75` 是否适合当前显卡 |
 | `[CUDA ERROR] ...` | 检查 NVIDIA 驱动是否正常、显卡是否可用（`nvidia-smi`），以及 CUDA Toolkit 版本与驱动是否匹配 |
 | `no such file ...` / `failed to read PNG ...` / 读到错误尺寸 | 检查图片路径是否存在；`.bgr` 必须是“`int32 w`、`int32 h` + BGR24”格式，按上文示例转换；PNG 请确认文件未损坏且可正常解码 |
