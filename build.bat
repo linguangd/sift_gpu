@@ -1,4 +1,5 @@
 @echo off
+if not exist build mkdir build
 call "C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat" >nul
 set CUDA=C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v11.4
 cl /nologo /O2 /std:c++17 /EHsc /openmp /MD /DNDEBUG ^
