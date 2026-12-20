@@ -156,7 +156,7 @@ int main(int argc, char** argv) {
     printf("{\"mode\":\"%s\",\"w\":%d,\"h\":%d,\"layers\":%d,\"upsample\":%d,\"defs\":\"%s\","
            "\"count\":%d,\"iters\":%d,\"total\":%.4f,\"gray\":%.4f,\"pyr\":%.4f,\"dog\":%.4f,"
            "\"extrema\":%.4f,\"orient\":%.4f,\"desc\":%.4f,\"h2d\":%.4f,\"d2h\":%.4f,"
-           "\"raw\":%d,\"sync\":%.4f}\n",
+           "\"pre_orientation_keypoints\":%d,\"sync\":%.4f}\n",
            mode.c_str(), w, h, p.layers, (int)p.upsample, defs_json.c_str(), (int)r.kps.size(), iters,
            median(tot), median(st_gray), median(st_pyr), median(st_dog), median(st_ext),
            median(st_ori), median(st_desc), median(st_h2d), median(st_d2h), raw_cnt, median(st_sync));

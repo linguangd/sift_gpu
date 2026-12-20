@@ -111,10 +111,10 @@ build\siftbench.exe --img data\scale_640x480.png --mode gpu --iters 20 --warmup 
 ```json
 {"mode":"gpu","w":640,"h":480,"layers":3,"upsample":1,"defs":"","count":1946,
  "iters":20,"total":4.7,"gray":0.05,"pyr":1.51,"dog":0.53,"extrema":0.31,
- "orient":0.13,"desc":1.47,"h2d":0.25,"d2h":0.16,"raw":1661,"sync":0.09}
+ "orient":0.13,"desc":1.47,"h2d":0.25,"d2h":0.16,"pre_orientation_keypoints":1661,"sync":0.09}
 ```
 
-其中 `total` 及各阶段耗时为 `iters` 轮的中位数，单位 ms；`count` 为检测到的关键点数。
+其中 `total` 及各阶段耗时为 `iters` 轮的中位数，单位 ms；`count` 为方向分配后的最终关键点数，`pre_orientation_keypoints` 为方向分配前通过极值检测、亚像素精修、对比度与边缘筛选的原始关键点候选数（单个候选点在方向分配阶段可能产生多个方向，因此 `count` 可以大于该值）。
 
 **`.bgr` 兼容格式**：文件头为两个 `int32`（小端，依次是宽 `w`、高 `h`），其后紧跟 `w*h*3` 字节的 BGR24 像素数据（`uint8`）。如需把其他图片转换成 `.bgr`（Python + OpenCV）：
 

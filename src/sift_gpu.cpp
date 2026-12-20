@@ -412,7 +412,7 @@ struct GpuSift {
                 int c = 0;
                 for (int i = 0; i < nraw; ++i)
                     if (it[i * 6 + 4] == o) c++;
-                printf("[oct %d] raw=%d size=%dx%d\n", o, c, gw[o], gh[o]);
+                printf("[oct %d] pre_orientation_keypoints=%d size=%dx%d\n", o, c, gw[o], gh[o]);
             }
         }
 
